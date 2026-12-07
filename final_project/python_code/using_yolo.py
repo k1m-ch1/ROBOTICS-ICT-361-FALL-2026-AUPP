@@ -48,8 +48,8 @@ if __name__ == "__main__":
         if raw_frame_queue.qsize() == 0:
             raw_frame_queue.put(frame)
         
-        #results = model.predict(frame, imgsz=IMG_SIZE, conf=CONF, verbose=False)
-        #frame = results[0].plot()
-        #if frame_queue.qsize() == 0:
-        #    frame_queue.put(frame)
+        results = model.predict(frame, imgsz=IMG_SIZE, conf=CONF, verbose=False)
+        frame = results[0].plot()
+        if frame_queue.qsize() == 0:
+            frame_queue.put(frame)
 

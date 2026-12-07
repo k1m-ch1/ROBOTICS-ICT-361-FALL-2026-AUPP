@@ -10,7 +10,7 @@ void setup(){
   motorsInit();
   mixerInit();
   servoInit();
-  servoWrite(140.0f);
+  servoWrite(60);
 
   frameDecoderInit();
   frameReaderInit();

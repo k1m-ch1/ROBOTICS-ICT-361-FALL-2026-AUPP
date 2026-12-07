@@ -25,7 +25,7 @@ if __name__ == "__main__":
     #    ser.write(packet + bytes([0x00]))
     #    time.sleep(0.1)
 
-    packet = cobs.packet_constructor("SetSpeed", (0.0001, 0))
+    packet = cobs.packet_constructor("SetSpeed", (1, 0))
     ser.write(packet + bytes([0x00]))
 
     time.sleep(2.5)
