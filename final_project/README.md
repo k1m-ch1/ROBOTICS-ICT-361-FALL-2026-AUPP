@@ -1,3 +1,9 @@
+# TODO
+
+- [] make the searching logic dynamic (assume that feed forward step will overshoot)
+- [] do HSV thresholding test for green and red
+- [] add the sub-routine logic and how to handle the results
+
 # Installation
 
 Installing the CPU version:
