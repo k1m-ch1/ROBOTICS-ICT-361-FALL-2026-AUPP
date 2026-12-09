@@ -12,6 +12,8 @@ if __name__ == "__main__":
     ]
 
     ser = serial.Serial(main.SERIAL_PORT, main.BAUD_RATE)
+    packet = cobs.packet_constructor("SetServoAngle", (60,))
+    ser.write(packet + bytes([0x00]))
     # NOTE: this is when the battery is 11.9V
     packet = cobs.packet_constructor("SetSpeedLimit", (1, 1))
     ser.write(packet + bytes([0x00]))

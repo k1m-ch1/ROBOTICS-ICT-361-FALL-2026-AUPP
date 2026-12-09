@@ -28,8 +28,8 @@ IMAGE_HEIGHT = 480
 
 #MAX_LINEAR_SPEED = 0.04
 MAX_LINE_FOLLOW_LINEAR_SPEED = 0.04
-MAX_LINE_FOLLOW_ANGULAR_SPEED = MAX_LINE_FOLLOW_LINEAR_SPEED
-SEARCHING_ANGULAR_SPEED = 0.08
+MAX_LINE_FOLLOW_ANGULAR_SPEED = 0.1
+SEARCHING_ANGULAR_SPEED = 0.125
 
 MAX_FEEDFORWARD_LINEAR_SPEED = 0.08
 MAX_FEEDFORWARD_ANGULAR_SPEED = 0.1
@@ -37,7 +37,7 @@ MAX_FEEDFORWARD_ANGULAR_SPEED = 0.1
 PIXELS_PER_CM = IMAGE_WIDTH/5
 
 # this is approximately the distance between the center of mass of the car to the start of the image seen in the camera
-CAMERA_VERTICAL_OFFSET_FROM_CM = 3
+CAMERA_VERTICAL_OFFSET_FROM_CM = 5
 MOTOR_TO_CM = 8
 
 TOP_IMAGE_TEXT_COORD = (20, 20)
@@ -62,6 +62,9 @@ RIGHT_COMMAND = (0, -MAX_FEEDFORWARD_ANGULAR_SPEED)
 FORWARD_COMMAND = (MAX_FEEDFORWARD_LINEAR_SPEED, 0)
 BACKWARD_COMMAND = (-MAX_FEEDFORWARD_ANGULAR_SPEED, 0)
 STOP_COMMAND = (0, 0)
+
+# a negative angular velocity means we are turning right, and vice versa
+SEARCH_DIRECTION = -1
 
 # NOTE: this is when the battery is 11.9V
 AVOID_RIGHT_INSTRUCTIONS = [
@@ -105,7 +108,6 @@ def main():
 
     packet = cobs.packet_constructor("SetServoAngle", (60,))
     ser.write(packet + bytes([0x00]))
-
 
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, IMAGE_WIDTH)
@@ -170,7 +172,7 @@ def main():
                 ser.write(packet + bytes([0x00]))
 
             else:
-                packet = cobs.packet_constructor("SetSpeed", (0, SEARCHING_ANGULAR_SPEED))
+                packet = cobs.packet_constructor("SetSpeed", (0, SEARCH_DIRECTION*SEARCHING_ANGULAR_SPEED))
                 ser.write(packet + bytes([0x00]))
                 draw_text(
                     frame=frame,
