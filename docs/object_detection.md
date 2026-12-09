@@ -4,8 +4,7 @@ The main issue is that our model can't run fast enough (in the time frame it tak
 - we also have the object detection thread (which uses a YOLO model), which takes in occasional frames (latest frame), processes it, and then sends that data back to the main thread, and then the main thread (line following thread) will take action accordingly
 - in order to do this, we'll need some synchronization code. It would be preferable to only use queue. Perhaps it could work this way:
 
-  - we maintain a variable called `latest_frame` which is locked behind a mutex using `latest_frame_lock = threading.Lock()`
-  - we also have a queue from the object detector to back to the main thread called `object_detector_to_main` (will store like a dictionary or something like that)
+  - we maintain a variable called `latest_frame` which is locked behind a mutex using `latest_frame_lock = threading.Lock()` we also have a queue from the object detector to back to the main thread called `object_detector_to_main` (will store like a dictionary or something like that)
   - the main thread is responsible for looping every time we get a new frame, and updating the `latest_frame`
   - the main thread also peeks at `object_detector_to_main` occasionally, and then uses that data to do stuff
   - the object detector just processes, and then look at the `latest_frame` and then processes again, etc...

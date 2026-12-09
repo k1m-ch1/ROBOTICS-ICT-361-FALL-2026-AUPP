@@ -10,6 +10,9 @@ import serial_reader
 import threading
 import cobs
 import mpeg_server
+import object_detector
+import shared_state
+
 from line_follow_utils import *
 from pure_pursuit import get_normalized_angular_effort
 
@@ -27,17 +30,18 @@ IMAGE_WIDTH = 640
 IMAGE_HEIGHT = 480
 
 #MAX_LINEAR_SPEED = 0.04
-MAX_LINE_FOLLOW_LINEAR_SPEED = 0.04
-MAX_LINE_FOLLOW_ANGULAR_SPEED = 0.1
+MAX_LINE_FOLLOW_LINEAR_SPEED = 0.03
+MAX_LINE_FOLLOW_ANGULAR_SPEED = 0.045
 SEARCHING_ANGULAR_SPEED = 0.125
 
 MAX_FEEDFORWARD_LINEAR_SPEED = 0.08
 MAX_FEEDFORWARD_ANGULAR_SPEED = 0.1
+FEEDFORWARD_REVERSE_SPEED = 0.5
 
 PIXELS_PER_CM = IMAGE_WIDTH/5
 
 # this is approximately the distance between the center of mass of the car to the start of the image seen in the camera
-CAMERA_VERTICAL_OFFSET_FROM_CM = 5
+CAMERA_VERTICAL_OFFSET_FROM_CM = 3
 MOTOR_TO_CM = 8
 
 TOP_IMAGE_TEXT_COORD = (20, 20)
@@ -61,6 +65,7 @@ LEFT_COMMAND = (0, MAX_FEEDFORWARD_ANGULAR_SPEED)
 RIGHT_COMMAND = (0, -MAX_FEEDFORWARD_ANGULAR_SPEED)
 FORWARD_COMMAND = (MAX_FEEDFORWARD_LINEAR_SPEED, 0)
 BACKWARD_COMMAND = (-MAX_FEEDFORWARD_ANGULAR_SPEED, 0)
+REVERSE_COMMAND = (-FEEDFORWARD_REVERSE_SPEED, 0)
 STOP_COMMAND = (0, 0)
 
 # a negative angular velocity means we are turning right, and vice versa
@@ -82,9 +87,18 @@ AVOID_LEFT_INSTRUCTIONS= [
 ]
 
 
+
+class ObjectDetected(Enum):
+    RED = 1
+    GREEN = 2
+
 def main():
+
     frame_queue = Queue()
     masked_frame_queue = Queue()
+
+    # the object detector talks back to the main thread using this queue
+    object_detected_queue = Queue()
 
     web_server_thread = threading.Thread(target=mpeg_server.web_server,
                                          args=(frame_queue, MAIN_MPEG_SERVER_PORT))
@@ -95,9 +109,13 @@ def main():
     masked_web_server_thread.start()
 
     ser = serial.Serial(SERIAL_PORT, BAUD_RATE)
-    serial_reader_thread = threading.Thread(target=serial_reader.serial_reader,
-                                            args=(ser,))
-    serial_reader_thread.start()
+    #serial_reader_thread = threading.Thread(target=serial_reader.serial_reader,
+    #                                        args=(ser,))
+    #serial_reader_thread.start()
+
+    object_detector_thread = threading.Thread(target=object_detector.object_detector,
+                                              args=(object_detected_queue, ))
+    object_detector_thread.start()
 
     # set the speed limit initially
     packet = cobs.packet_constructor("SetSpeedLimit", (1, 1))
@@ -106,7 +124,7 @@ def main():
     packet = cobs.packet_constructor("SetSpeed", (0, 0))
     ser.write(packet + bytes([0x00]))
 
-    packet = cobs.packet_constructor("SetServoAngle", (60,))
+    packet = cobs.packet_constructor("SetServoAngle", (80,))
     ser.write(packet + bytes([0x00]))
 
     cap = cv2.VideoCapture(0)
@@ -118,6 +136,9 @@ def main():
             ret, frame = cap.read()
             if not ret:
                 break
+
+            with shared_state.latest_frame_lock:
+                shared_state.latest_frame = frame
 
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
@@ -186,6 +207,13 @@ def main():
 
             if masked_frame_queue.qsize() == 0:
                 masked_frame_queue.put(masked_frame)
+            while object_detected_queue.qsize() > 0:
+                print(f"from object detected queue: {object_detected_queue.get()}")
+                packet = cobs.packet_constructor("SetSpeed", (-FEEDFORWARD_REVERSE_SPEED, 0))
+                ser.write(packet + bytes([0x00]))
+                time.sleep(0.5)
+                raise ValueError("object detected")
+
             #if cv2.waitKey(1) & 0xFF == ord('q'):
             #    break
     except:

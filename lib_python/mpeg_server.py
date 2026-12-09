@@ -4,7 +4,6 @@ import cv2
 PORT = 8080
 
 def web_server(queue, port):
-
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path != "/":
