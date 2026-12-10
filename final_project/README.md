@@ -2,8 +2,8 @@
 
 - [x] do HSV thresholding test for green and red
 - [x] add the sub-routine logic
-- [] make the searching logic dynamic (assume that feed forward step will overshoot)
-- [] how to handle the results
+- [x] make the searching logic dynamic (assume that feed forward step will overshoot)
+- [x] how to handle the results
 
 # Installation
 

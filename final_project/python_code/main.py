@@ -73,10 +73,10 @@ SEARCH_DIRECTION = -1
 
 # NOTE: this is when the battery is 11.9V
 AVOID_RIGHT_INSTRUCTIONS = [
-    (RIGHT_COMMAND, 800),
-    (FORWARD_COMMAND, 1000),
+    (RIGHT_COMMAND, 900),
+    (FORWARD_COMMAND, 1200),
     (LEFT_COMMAND, 1600),
-    (FORWARD_COMMAND, 1000)
+    (FORWARD_COMMAND, 1200)
 ]
 
 AVOID_LEFT_INSTRUCTIONS= [
@@ -93,6 +93,9 @@ class ObjectDetected(Enum):
     GREEN = 2
 
 def main():
+    global SEARCH_DIRECTION
+    avoidance_instruction_pointer = -1
+    avoidance_instructions = AVOID_LEFT_INSTRUCTIONS
 
     frame_queue = Queue()
     masked_frame_queue = Queue()
@@ -132,6 +135,7 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, IMAGE_HEIGHT)
 
     try:
+        last_instruction_timestamp = time.time()
         while True:
             ret, frame = cap.read()
             if not ret:
@@ -143,63 +147,106 @@ def main():
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
 
-
             #cv2.imshow("determining action", frame)
             masked_frame = cv2.inRange(hsv, HSV_LOWER_BOUND, HSV_UPPER_BOUND)
-            moments = cv2.moments(masked_frame)
-            if moments['m00'] / (255*frame.shape[0]*frame.shape[1]) > NO_LINE_PROPORTION:
-                x_cm = int(moments['m10']/moments['m00'])
-                y_cm = int(moments['m01']/moments['m00'])
+            if avoidance_instruction_pointer < 0:
+                moments = cv2.moments(masked_frame)
+                if moments['m00'] / (255*frame.shape[0]*frame.shape[1]) > NO_LINE_PROPORTION:
+                    x_cm = int(moments['m10']/moments['m00'])
+                    y_cm = int(moments['m01']/moments['m00'])
 
-                cv2.circle(
-                    frame,
-                    (x_cm, y_cm),
-                    8,
-                    (0, 0, 255),
-                    -1
-                )
+                    cv2.circle(
+                        frame,
+                        (x_cm, y_cm),
+                        8,
+                        (0, 0, 255),
+                        -1
+                    )
 
-                actual_coordinates = image_pixel_to_coordinates_cm(
-                                                        x_pixel = x_cm,
-                                                        y_pixel = y_cm,
-                                                        image_width = IMAGE_WIDTH,
-                                                        image_height = IMAGE_HEIGHT,
-                                                        pixel_per_cm = PIXELS_PER_CM
-                                                    )
+                    actual_coordinates = image_pixel_to_coordinates_cm(
+                                                            x_pixel = x_cm,
+                                                            y_pixel = y_cm,
+                                                            image_width = IMAGE_WIDTH,
+                                                            image_height = IMAGE_HEIGHT,
+                                                            pixel_per_cm = PIXELS_PER_CM
+                                                        )
 
-                actual_coordinates = (actual_coordinates[0], actual_coordinates[1] + CAMERA_VERTICAL_OFFSET_FROM_CM)
+                    actual_coordinates = (actual_coordinates[0], actual_coordinates[1] + CAMERA_VERTICAL_OFFSET_FROM_CM)
 
-                draw_text(
-                    frame=frame,
-                    text=f"{actual_coordinates}",
-                    coordinates=(x_cm, y_cm),
-                )
+                    draw_text(
+                        frame=frame,
+                        text=f"{actual_coordinates}",
+                        coordinates=(x_cm, y_cm),
+                    )
 
-                angular_speed = get_normalized_angular_effort(
-                    actual_coordinates[0],
-                    actual_coordinates[1],
-                    MOTOR_TO_CM
-                ) * MAX_LINE_FOLLOW_ANGULAR_SPEED
+                    angular_speed = get_normalized_angular_effort(
+                        actual_coordinates[0],
+                        actual_coordinates[1],
+                        MOTOR_TO_CM
+                    ) * MAX_LINE_FOLLOW_ANGULAR_SPEED
 
-                linear_speed = MAX_LINE_FOLLOW_LINEAR_SPEED
+                    linear_speed = MAX_LINE_FOLLOW_LINEAR_SPEED
 
-                draw_text(
-                    frame=frame,
-                    text=f"l: {linear_speed}, a: {angular_speed}",
-                    coordinates=TOP_IMAGE_TEXT_COORD,
-                )
+                    draw_text(
+                        frame=frame,
+                        text=f"Line Following Mode. l: {linear_speed}, a: {angular_speed}",
+                        coordinates=TOP_IMAGE_TEXT_COORD,
+                    )
 
-                packet = cobs.packet_constructor("SetSpeed", (linear_speed, angular_speed))
-                ser.write(packet + bytes([0x00]))
+                    packet = cobs.packet_constructor("SetSpeed", (linear_speed, angular_speed))
+                    ser.write(packet + bytes([0x00]))
+
+                else:
+                    packet = cobs.packet_constructor("SetSpeed", (0, SEARCH_DIRECTION*SEARCHING_ANGULAR_SPEED))
+                    ser.write(packet + bytes([0x00]))
+                    draw_text(
+                        frame=frame,
+                        text=f"Line Following Mode. No line detected, searching for line.",
+                        coordinates=TOP_IMAGE_TEXT_COORD,
+                    )
+                if object_detected_queue.qsize() > 0:
+                    # so if there's an object, we run move the avoidance instruction pointer and set the instruction accordingly
+                    avoidance_instruction_pointer = 0
+                    object_detected = object_detected_queue.get()
+                    if object_detected == ObjectDetected.RED:
+                        avoidance_instructions = AVOID_RIGHT_INSTRUCTIONS
+                        # after avoiding to the right, assume that we will overshoot, and will need to search to the right
+                        SEARCH_DIRECTION = -1
+                    elif object_detected == ObjectDetected.GREEN:
+                        avoidance_instructions = AVOID_LEFT_INSTRUCTIONS
+                        # vice versa, but assume that we must search to the left
+                        SEARCH_DIRECTION = 1
+                    last_instruction_timestamp = time.time()
+                    print(f"from object detected queue: {object_detected}")
+                    packet = cobs.packet_constructor("SetSpeed", (-FEEDFORWARD_REVERSE_SPEED, 0))
+                    ser.write(packet + bytes([0x00]))
 
             else:
-                packet = cobs.packet_constructor("SetSpeed", (0, SEARCH_DIRECTION*SEARCHING_ANGULAR_SPEED))
-                ser.write(packet + bytes([0x00]))
+                # if instruction pointer > 0, then we run through the obstacle avoidance instruction
+                current_instruction = avoidance_instructions[avoidance_instruction_pointer]
+
+                if time.time() - last_instruction_timestamp > current_instruction[1]/1000:
+                    last_instruction_timestamp = time.time()
+                    avoidance_instruction_pointer += 1
+                    print(f"set instruction pointer to {avoidance_instruction_pointer}")
+
+                if avoidance_instruction_pointer >= len(avoidance_instructions):
+                    # if we have reached the end, then we go back to line following mode
+                    avoidance_instruction_pointer = -1
+                    # we empty the object detected queue before moving to the line following mode
+                    while object_detected_queue.qsize() > 0:
+                        object_detected_queue.get()
+                else:
+                    # if we haven't reached the end yet, send the command
+                    packet = cobs.packet_constructor("SetSpeed", current_instruction[0])
+                    ser.write(packet + bytes([0x00]))
+
                 draw_text(
-                    frame=frame,
-                    text=f"no line detected",
-                    coordinates=TOP_IMAGE_TEXT_COORD,
+                        frame=frame,
+                        text=f"Obstacle Avoidance Mode. ptr: {avoidance_instruction_pointer}",
+                        coordinates=TOP_IMAGE_TEXT_COORD,
                 )
+
 
             # put new frames into the queue only if it has already been consumed
             if frame_queue.qsize() == 0:
@@ -207,12 +254,6 @@ def main():
 
             if masked_frame_queue.qsize() == 0:
                 masked_frame_queue.put(masked_frame)
-            while object_detected_queue.qsize() > 0:
-                print(f"from object detected queue: {object_detected_queue.get()}")
-                packet = cobs.packet_constructor("SetSpeed", (-FEEDFORWARD_REVERSE_SPEED, 0))
-                ser.write(packet + bytes([0x00]))
-                time.sleep(0.5)
-                raise ValueError("object detected")
 
             #if cv2.waitKey(1) & 0xFF == ord('q'):
             #    break
