@@ -61,13 +61,13 @@ def object_detector(object_detected_queue):
             class_name = results[0].names[cls_id]  # Map ID to human-readable name
             x1, y1, x2, y2 = box.astype(int)
             if class_name == "greenbox" and (green_mask[y1:y2, x1:x2].mean()/255 > HSV_MASKED_PROPORTION):
-                object_detected_queue.put(main.ObjectDetected.GREEN)
+                object_detected_queue.put(shared_state.ObjectDetected.GREEN)
                 print(
                     f"Detected {class_name} ({conf:.2f}) at [{x1:.1f}, {y1:.1f}, {x2:.1f},"
                     f" {y2:.1f}]"
                 )
             elif class_name == "redbox" and (red_mask[y1:y2, x1:x2].mean()/255 > HSV_MASKED_PROPORTION):
-                object_detected_queue.put(main.ObjectDetected.RED)
+                object_detected_queue.put(shared_state.ObjectDetected.RED)
                 print(
                     f"Detected {class_name} ({conf:.2f}) at [{x1:.1f}, {y1:.1f}, {x2:.1f},"
                     f" {y2:.1f}]"

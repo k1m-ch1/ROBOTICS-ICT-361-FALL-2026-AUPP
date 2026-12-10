@@ -5,10 +5,10 @@ import cobs
 
 if __name__ == "__main__":
     instruction = [
-        (main.RIGHT_COMMAND, 900),
+        (main.LEFT_COMMAND, 900),
         (main.FORWARD_COMMAND, 1500),
-        (main.LEFT_COMMAND, 1000),
-        (main.FORWARD_COMMAND, 1100)
+        (main.RIGHT_COMMAND, 1000),
+        (main.FORWARD_COMMAND, 1300)
     ]
 
     ser = serial.Serial(main.SERIAL_PORT, main.BAUD_RATE)

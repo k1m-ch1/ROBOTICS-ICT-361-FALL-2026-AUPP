@@ -30,12 +30,12 @@ IMAGE_WIDTH = 640
 IMAGE_HEIGHT = 480
 
 #MAX_LINEAR_SPEED = 0.04
-MAX_LINE_FOLLOW_LINEAR_SPEED = 0.03
+MAX_LINE_FOLLOW_LINEAR_SPEED = 0.035
 MAX_LINE_FOLLOW_ANGULAR_SPEED = 0.045
 SEARCHING_ANGULAR_SPEED = 0.125
 
 MAX_FEEDFORWARD_LINEAR_SPEED = 0.08
-MAX_FEEDFORWARD_ANGULAR_SPEED = 0.1
+MAX_FEEDFORWARD_ANGULAR_SPEED = 0.125
 FEEDFORWARD_REVERSE_SPEED = 0.5
 
 PIXELS_PER_CM = IMAGE_WIDTH/5
@@ -74,23 +74,17 @@ SEARCH_DIRECTION = -1
 # NOTE: this is when the battery is 11.9V
 AVOID_RIGHT_INSTRUCTIONS = [
     (RIGHT_COMMAND, 900),
-    (FORWARD_COMMAND, 1200),
-    (LEFT_COMMAND, 1600),
-    (FORWARD_COMMAND, 1200)
+    (FORWARD_COMMAND, 1500),
+    (LEFT_COMMAND, 1400),
+    (FORWARD_COMMAND, 1500)
 ]
 
 AVOID_LEFT_INSTRUCTIONS= [
-    (LEFT_COMMAND, 800),
-    (FORWARD_COMMAND, 1000),
-    (RIGHT_COMMAND, 1600),
-    (FORWARD_COMMAND, 1000)
+    (LEFT_COMMAND, 900),
+    (FORWARD_COMMAND, 1500),
+    (RIGHT_COMMAND, 1400),
+    (FORWARD_COMMAND, 1500)
 ]
-
-
-
-class ObjectDetected(Enum):
-    RED = 1
-    GREEN = 2
 
 def main():
     global SEARCH_DIRECTION
@@ -208,11 +202,13 @@ def main():
                     # so if there's an object, we run move the avoidance instruction pointer and set the instruction accordingly
                     avoidance_instruction_pointer = 0
                     object_detected = object_detected_queue.get()
-                    if object_detected == ObjectDetected.RED:
+                    print(f"object detected is red: {object_detected == shared_state.ObjectDetected.RED}")
+                    print(f"object detected is green: {object_detected == shared_state.ObjectDetected.GREEN}")
+                    if object_detected == shared_state.ObjectDetected.RED:
                         avoidance_instructions = AVOID_RIGHT_INSTRUCTIONS
                         # after avoiding to the right, assume that we will overshoot, and will need to search to the right
                         SEARCH_DIRECTION = -1
-                    elif object_detected == ObjectDetected.GREEN:
+                    elif object_detected == shared_state.ObjectDetected.GREEN:
                         avoidance_instructions = AVOID_LEFT_INSTRUCTIONS
                         # vice versa, but assume that we must search to the left
                         SEARCH_DIRECTION = 1
