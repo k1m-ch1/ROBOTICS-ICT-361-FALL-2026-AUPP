@@ -24,7 +24,7 @@ We'll have an instruction list:
 
 ```
 instruction = [
-  (<linear_v>, <angular_v>, <time_period>),
+  ((<linear_v>, <angular_v>), <time_period>),
   ...
 ]
 ```
